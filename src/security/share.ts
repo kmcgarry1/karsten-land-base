@@ -10,7 +10,8 @@ import type {
   SpellAnalysisResult,
   SpellTarget,
 } from "../domain/types";
-import { SIMULATION_MODEL } from "../domain/types";
+import { LEGACY_SIMULATION_MODEL, SIMULATION_MODEL } from "../domain/types";
+import { readLandMetadata } from "./simulation";
 import { validateAnalysisSettings, isPlainRecord, isSafeCardName } from "./validation";
 import { SECURITY_LIMITS } from "./limits";
 
@@ -98,10 +99,13 @@ function validateAnalysisReport(value: unknown): AnalysisReport | null {
   const rawSimulation = value.simulation;
   let simulation: AnalysisReport["simulation"];
   if (rawSimulation !== undefined) {
-    if (mode !== "exact" || !isPlainRecord(rawSimulation) || rawSimulation.model !== SIMULATION_MODEL) return null;
+    if (mode !== "exact" || !isPlainRecord(rawSimulation) ||
+      (rawSimulation.model !== SIMULATION_MODEL && rawSimulation.model !== LEGACY_SIMULATION_MODEL)) return null;
     const iterations = safeInteger(rawSimulation.iterations);
     if (iterations === null || iterations > SECURITY_LIMITS.simulationIterationsMax) return null;
-    simulation = { model: SIMULATION_MODEL, iterations };
+    const metadata = rawSimulation.model === SIMULATION_MODEL ? readLandMetadata(rawSimulation) : {};
+    if (!metadata) return null;
+    simulation = { model: rawSimulation.model, iterations, ...metadata };
   }
 
   const commanderInfo = validateCommanderInfo(value.commanderInfo);

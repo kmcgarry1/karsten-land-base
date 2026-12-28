@@ -103,6 +103,13 @@ export const es: typeof en = {
     exactDescription: "Montecarlo",
   },
   simulation: {
+    opponents: "Número de oponentes",
+    payLife: "Suponer que se pueden pagar los costes de vida de las tierras",
+    opponentCount: "Oponentes configurados: {count}",
+    lifeAllowed: "Se supone que se pueden pagar los costes de vida. El daño no cambia el total de vidas.",
+    lifeDisabled: "Los pagos de vida opcionales están desactivados. El daño no cambia el total de vidas.",
+    skipped: "Habilidades de tierras omitidas",
+    skippedReason: { entry: "Condición de entrada", mana: "Habilidad de maná", fetch: "Búsqueda en la biblioteca" },
     "unsupported-cost": "No disponible: coste de maná desconocido o no compatible",
     "no-trials": "No disponible: no se completaron ensayos",
     notRun: "Sin ejecutar",
@@ -113,7 +120,7 @@ export const es: typeof en = {
     runVisible: "Simular cartas visibles",
     cancel: "Cancelar simulación",
     legacy: "Modelo de simulación anterior",
-    legacyDetail: "Estas estimaciones guardadas usan el modelo anterior de recuento de fuentes.",
+    legacyDetail: "Estas estimaciones guardadas usan un modelo de simulación anterior.",
   },
   common: {
     back: "Volver",

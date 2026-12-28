@@ -8,6 +8,8 @@ import SourceBreakdownTable from "../components/analysis/SourceBreakdownTable.vu
 import RecommendationPanel from "../components/analysis/RecommendationPanel.vue";
 import AssumptionWarnings from "../components/analysis/AssumptionWarnings.vue";
 import SimulationEstimate from "../components/analysis/SimulationEstimate.vue";
+import SimulationLandNotes from "../components/analysis/SimulationLandNotes.vue";
+import { SIMULATION_MODEL } from "../domain/types";
 import type { SharedAnalysisPayload } from "../domain/types";
 import { SharePayloadError, decodeSharedPayload } from "../services/sharelink";
 import { useAnalysisStore } from "../stores/analysis";
@@ -27,6 +29,7 @@ const loadError = ref("");
 const loadedFallback = ref(false);
 
 const report = computed(() => payload.value?.report ?? null);
+const earlierModel = computed(() => report.value?.mode === "exact" && report.value.simulation?.model !== SIMULATION_MODEL);
 const passingTargets = computed(
   () => report.value?.spellResults.filter((item) => item.status === "pass").length ?? 0,
 );
@@ -117,11 +120,12 @@ watch(
 
     <template v-else-if="report">
       <div class="alert alert-info mb-4">{{ t("share.readOnlyBanner") }}</div>
+      <SimulationLandNotes v-if="report.simulation" :summary="report.simulation" />
+      <p v-if="earlierModel" class="alert alert-info mb-4">{{ t("simulation.legacyDetail") }}</p>
       <p v-if="report.simulation" class="alert alert-info mb-4">
         {{ t("simulation.assumption") }}
         {{ t("simulation.trials", { count: report.simulation.iterations.toLocaleString(locale) }) }}.
       </p>
-      <p v-else-if="report.mode === 'exact'" class="alert alert-info mb-4">{{ t("simulation.legacyDetail") }}</p>
       <div v-if="loadedFallback" class="alert alert-success mb-4">
         {{ t("share.importedFallback") }}
       </div>
@@ -181,7 +185,7 @@ watch(
         <div class="summary-card">
           <div class="summary-label">{{ t("analysis.analysisMode") }}</div>
           <div class="summary-value">
-            {{ report.simulation ? t("modes.exactShort") : report.mode === "exact" ? t("simulation.legacy") : t("modes.karstenShort") }}
+            {{ earlierModel ? t("simulation.legacy") : report.mode === "exact" ? t("modes.exactShort") : t("modes.karstenShort") }}
           </div>
           <div class="summary-detail">
             {{ report.mode === "exact" ? t("analysis.monteCarlo") : t("analysis.heuristic") }}

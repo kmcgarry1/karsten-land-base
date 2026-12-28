@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SimulationAssumptionsForm from "../components/analysis/SimulationAssumptionsForm.vue";
 import { useSettingsStore } from "../stores/settings";
 import type { MtgColour } from "../domain/types";
 import { ALL_COLOURS } from "../domain/types";
@@ -138,6 +139,7 @@ function clearLocalData() {
               <option :value="100000">{{ t("settings.accurate") }}</option>
               <option :value="200000">{{ t("settings.veryAccurate") }}</option>
             </select>
+            <SimulationAssumptionsForm />
           </div>
       </section>
 

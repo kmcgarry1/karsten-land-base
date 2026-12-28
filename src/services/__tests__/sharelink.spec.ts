@@ -67,7 +67,11 @@ function report(overrides: Partial<AnalysisReport> = {}): AnalysisReport {
 
 describe("sharelink codec", () => {
   it("round-trips model metadata, an unsupported cost, and a measured zero", () => {
-    const snapshot = report({ mode: "exact", simulation: { model: SIMULATION_MODEL, iterations: 10_000 } });
+    const snapshot = report({ mode: "exact", simulation: {
+      model: SIMULATION_MODEL, iterations: 10_000,
+      landAssumptions: { opponents: 2, payLife: false },
+      landDiagnostics: [{ card: "Turbulent Moor", reason: "entry" }],
+    } });
     const result = snapshot.spellResults[0]!;
     result.exactProbability = 0;
     result.status = "fail";

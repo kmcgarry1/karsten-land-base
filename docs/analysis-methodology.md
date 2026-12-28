@@ -132,11 +132,13 @@ Every completed trial counts, including final keeps with fewer than two lands.
 
 ### Availability model
 
-Each turn draws one card and plays at most one land. The model prefers lands covering the target's colours and favours readiness among lands with equal coverage. On the deadline it scores only usable production. It uses the order in hand to break ties. It checks the full target cost before spending mana on optional ramp.
+Each turn draws one card and plays at most one land. The policy compares a small set of plays using the visible hand and battlefield. It favours playing a tapland early when the known remaining land drops support payment by the target turn. It scores readiness and colour coverage, with hand order breaking ties. A chosen fetch searches the library after the land play is selected. The model checks the full target cost before spending mana on optional development.
 
 Tapped lands and mana creatures become usable on the turn after deployment. Supported rocks and dorks must be paid for using their own costs. A source contributes one production option per turn, such as a single colour from a dual land or two colourless mana from Sol Ring. Generic costs can use either coloured or colourless mana.
 
-Supported typed fetches and common basic-land fetches search the remaining library for a legal target, put it into play with applicable tap timing, and shuffle. The model assumes fetch life payments are affordable and treats Fabled Passage's target as tapped. It handles simple unconditional tap abilities, basic land types, and Command Tower. Conditional untaps default to tapped, summoning delay applies to mana creatures, and unsupported production and activation abilities are omitted.
+The land model checks supported entry and activation conditions against the hand or battlefield as appropriate. A modal land keeps its chosen face. Filter abilities spend their input first, and sacrifice abilities remove a creature the simulation actually deployed. Search limits bound the number of land sequences and paid activation branches explored. This can miss legal lines in complex positions.
+
+Supported typed fetches and common basic-land fetches search the remaining library for a legal target, put it into play with applicable tap timing, and shuffle. The model treats Fabled Passage's target as tapped. The default assumes affordable land life payments and three opponents. Disable optional payments to model lands without those payments. Damage from mana abilities remains usable and does not change a simulated life total. Summoning delay applies to mana creatures, and unsupported abilities are omitted.
 
 Standard coloured symbols and generic mana are supported. Unknown costs and costs with hybrid, Phyrexian, variable, or explicit colourless requirements show an unavailable estimate.
 
@@ -151,7 +153,7 @@ Monte Carlo results vary between runs. More iterations usually reduce random var
 Both modes simplify Magic gameplay. In particular:
 
 - The simulation uses a fixed play policy and can miss playable sequences that a player would find.
-- The simulation does not model life payments, bounce-land costs, or most conditional or activated abilities.
+- The simulation does not track exact life totals, model bounce-land costs, or evaluate unsupported conditional or activated abilities.
 - The simulation does not apply the Karsten mode's fractional weights for opponent-dependent sources.
 - Known pod colours and several heuristic toggles are not consulted by the current simulation worker.
 - Interaction, counterspells, removal, summoning-sickness exceptions, cost modifiers, treasures, rituals, and most card-specific rules are not modeled.

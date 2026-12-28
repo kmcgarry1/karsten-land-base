@@ -174,6 +174,8 @@ export const FETCHLAND_TARGETS: Record<string, string[]> = {
 // ─── Default settings ─────────────────────────────────────────────────────────
 
 export const DEFAULT_ANALYSIS_SETTINGS: AnalysisSettings = {
+  simulationOpponents: 3,
+  simulationPayLife: true,
   mode: "karsten",
   knownPodColours: [],
   targetThreshold: 0.9,

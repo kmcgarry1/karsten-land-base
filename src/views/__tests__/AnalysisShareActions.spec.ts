@@ -188,7 +188,11 @@ describe("Analysis share actions", () => {
   it("distinguishes zero from unavailable and labels heuristic advice in simulation views", async () => {
     const report = useAnalysisStore().report!;
     report.mode = "exact";
-    report.simulation = { model: SIMULATION_MODEL, iterations: 10_000 };
+    report.simulation = {
+      model: SIMULATION_MODEL, iterations: 10_000,
+      landAssumptions: { opponents: 3, payLife: true },
+      landDiagnostics: [{ card: "Turbulent Moor", reason: "entry" }],
+    };
     const zero = report.spellResults[0]!;
     zero.exactProbability = 0;
     zero.status = "fail";
@@ -210,5 +214,9 @@ describe("Analysis share actions", () => {
     expect(cards.text()).toContain("0.0%");
     expect(cards.text()).toContain("Unavailable: unsupported or unknown mana cost");
     expect(cards.text()).toContain("10,000 trials");
+    for (const view of [summary, cards]) {
+      expect(view.text()).toContain("Configured opponents: 3");
+      expect(view.text()).toContain("Turbulent Moor");
+    }
   });
 });

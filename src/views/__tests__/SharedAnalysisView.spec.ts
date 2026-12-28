@@ -5,6 +5,7 @@ import { createRouter, createWebHashHistory } from "vue-router";
 import { i18n, setLocale } from "../../i18n";
 import SharedAnalysisView from "../SharedAnalysisView.vue";
 import { createSharedPayload, encodeSharedPayload } from "../../services/sharelink";
+import { LEGACY_SIMULATION_MODEL } from "../../domain/types";
 
 function storageMock(): Storage {
   const values = new Map<string, string>();
@@ -20,10 +21,11 @@ function storageMock(): Storage {
   };
 }
 
-function buildValidShare(legacy = false): string {
+function buildValidShare(legacy = false, modelId = false): string {
   const payload = createSharedPayload({
     report: {
       mode: legacy ? "exact" : "karsten",
+      simulation: modelId ? { model: LEGACY_SIMULATION_MODEL, iterations: 50_000 } : undefined,
       commanderInfo: {
         names: ["Talrand, Sky Summoner"],
         colourIdentity: ["U"],
@@ -140,8 +142,8 @@ describe("SharedAnalysisView", () => {
     expect(wrapper.text()).toContain("Counterspell");
   });
 
-  it("keeps historical simulation values and identifies the earlier model", async () => {
-    const { wrapper } = await mountWithQuery(buildValidShare(true));
+  it.each([false, true])("keeps historical values with model identifier %s", async (modelId) => {
+    const { wrapper } = await mountWithQuery(buildValidShare(true, modelId));
     expect(wrapper.text()).toContain("Earlier simulation model");
     expect(wrapper.text()).toContain("96.5%");
   });

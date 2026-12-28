@@ -1,7 +1,8 @@
-import { SIMULATION_MODEL, type SimulationInput, type SimulationOutput } from "../domain/types";
+import { SIMULATION_MODEL, type LandDiagnostic, type SimulationInput, type SimulationOutput } from "../domain/types";
 import { parseSimulationCost, simulationCostText, type ManaCost } from "./simulation-cost";
 import { toTrialCard, type TrialCard } from "./simulation-sources";
 import { canPayByTurn, shuffleInPlace } from "./simulation-trial";
+import { landAssumptions } from "./simulation-land";
 
 function openingHand(deck: TrialCard[], random: () => number) {
   for (const [size, min, max] of [[7, 3, 5], [7, 2, 5], [6, 2, 4], [5, 2, 4], [4, 0, 7]] as const) {
@@ -20,8 +21,13 @@ export function sampleManaAvailability(
   input: SimulationInput, progress: (fraction: number) => void = () => {}, random = Math.random,
 ): SimulationOutput {
   const start = performance.now();
+  const assumptions = landAssumptions(input.settings);
+  const landDiagnostics = new Map<string, LandDiagnostic>();
   const deck = input.deck.flatMap((card) => {
     const trialCard = toTrialCard(card, input.sourceProfiles[card.name], input.commander.colourIdentity, input.settings.countMDFCsAsLands);
+    for (const face of trialCard.landFaces ?? [trialCard]) {
+      for (const reason of face.diagnostics ?? []) landDiagnostics.set(`${face.name}:${reason}`, { card: face.name, reason });
+    }
     return Array<TrialCard>(card.quantity).fill(trialCard);
   });
   const groups = new Map<string, { ids: string[]; cost: ManaCost; turn: number; hits: number }>();
@@ -48,7 +54,7 @@ export function sampleManaAvailability(
     if (i % 500 === 0) progress(i / iterations);
     const { hand, library } = openingHand(deck, random);
     for (const group of groups.values()) {
-      if (canPayByTurn(hand, library, group.cost, group.turn, random)) group.hits++;
+      if (canPayByTurn(hand, library, group.cost, group.turn, random, assumptions)) group.hits++;
     }
   }
   const probabilities: Record<string, number> = Object.create(null);
@@ -56,5 +62,9 @@ export function sampleManaAvailability(
     for (const id of group.ids) probabilities[id] = group.hits / iterations;
   }
   progress(1);
-  return { probabilities, unavailable, model: SIMULATION_MODEL, iterations, durationMs: performance.now() - start };
+  return {
+    probabilities, unavailable, model: SIMULATION_MODEL, iterations,
+    landAssumptions: assumptions, landDiagnostics: [...landDiagnostics.values()],
+    durationMs: performance.now() - start,
+  };
 }

@@ -9,6 +9,18 @@ import {
 import type { CardRecord, CommanderInfo, ManaSourceProfile } from "../../domain/types";
 import { DEFAULT_ANALYSIS_SETTINGS } from "../../domain/constants";
 
+it("keeps heuristic results independent of simulation pod and life settings", () => {
+  const input = {
+    deck: [], targets: [], sourceProfiles: {},
+    commander: { names: ["Teysa Karlov"], colourIdentity: ["W", "B"] as ("W" | "B")[], count: 1, librarySize: 99 },
+    settings: DEFAULT_ANALYSIS_SETTINGS,
+  };
+  const result = runKarstenAnalysis(input);
+  expect(runKarstenAnalysis({ ...input, settings: {
+    ...input.settings, simulationOpponents: 1, simulationPayLife: false,
+  } })).toEqual({ ...result, timestamp: expect.any(Number) });
+});
+
 describe("parsePipRequirements", () => {
   it("parses single pip", () => {
     expect(parsePipRequirements("{1}{U}")).toEqual({ U: 1 });

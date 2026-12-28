@@ -10,6 +10,7 @@ import RecommendationPanel from "../components/analysis/RecommendationPanel.vue"
 import AssumptionWarnings from "../components/analysis/AssumptionWarnings.vue";
 import ShareLinkDialog from "../components/shared/ShareLinkDialog.vue";
 import SimulationEstimate from "../components/analysis/SimulationEstimate.vue";
+import SimulationLandNotes from "../components/analysis/SimulationLandNotes.vue";
 import { Zap, Dices, Check, X, Minus, ArrowLeft, Images, Link2 } from "lucide-vue-next";
 import { useDeckStore } from "../stores/deck";
 import { useAnalysisStore } from "../stores/analysis";
@@ -297,6 +298,7 @@ async function copyReportSummary() {
     </div>
 
     <template v-if="report">
+      <SimulationLandNotes v-if="report.simulation" :summary="report.simulation" />
       <p v-if="report.simulation" class="alert alert-info mb-4">
         {{ t("simulation.assumption") }}
         {{ t("simulation.trials", { count: report.simulation.iterations.toLocaleString() }) }}.

@@ -81,6 +81,9 @@ export const useAnalysisStore = defineStore("analysis", () => {
       profiles: cardDataStore.profilesWithQuantity,
     }),
   );
+  const cardSimulationSummary = computed(() =>
+    cardExactSignature.value === cardAnalysisSignature.value ? cardSimulation.value : null,
+  );
 
   const allCardRows = computed<CardAnalysisRow[]>(() => {
     const commander = deckStore.commanderInfo;
@@ -107,7 +110,7 @@ export const useAnalysisStore = defineStore("analysis", () => {
         ? allCardReport.spellResults.find((result) => result.target.id === target.id) ?? null
         : null;
       const selectedResult = findResultForCard(card, report.value?.spellResults ?? []);
-      const current = cardExactSignature.value === cardAnalysisSignature.value ? cardSimulation.value : null;
+      const current = cardSimulationSummary.value;
       const rowId = cardViewTargetId(card);
       const simulated = current && (
         Object.prototype.hasOwnProperty.call(current.probabilities, rowId) ||
@@ -235,7 +238,10 @@ export const useAnalysisStore = defineStore("analysis", () => {
         }
         report.value = {
           ...report.value, mode: "exact", timestamp: Date.now(),
-          simulation: { model: output.model, iterations: output.iterations },
+          simulation: {
+            model: output.model, iterations: output.iterations,
+            landAssumptions: output.landAssumptions, landDiagnostics: output.landDiagnostics,
+          },
         };
       }
       simulationProgress.value = 1;
@@ -421,6 +427,7 @@ export const useAnalysisStore = defineStore("analysis", () => {
     cardExactRunning,
     cardExactError,
     cardExactProbabilities,
+    cardSimulationSummary,
     allCardRows,
     hasReport,
     failingTargets,

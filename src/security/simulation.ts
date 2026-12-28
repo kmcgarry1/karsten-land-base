@@ -1,4 +1,4 @@
-import { SIMULATION_MODEL, type SimulationInput, type SimulationOutput, type WorkerMessage } from "../domain/types";
+import { SIMULATION_MODEL, type SimulationInput, type SimulationOutput, type SimulationSummary, type WorkerMessage } from "../domain/types";
 import { SECURITY_LIMITS, simulationLimitError } from "./limits";
 import { isPlainRecord, isSafeCardName } from "./validation";
 
@@ -65,6 +65,10 @@ function isSafeSettings(value: unknown): boolean {
   if (!isPlainRecord(value)) return false;
   return (
     (value.mode === "karsten" || value.mode === "exact") &&
+    (value.simulationOpponents === undefined ||
+      typeof value.simulationOpponents === "number" && Number.isInteger(value.simulationOpponents) &&
+      value.simulationOpponents >= 1 && value.simulationOpponents <= 5) &&
+    (value.simulationPayLife === undefined || typeof value.simulationPayLife === "boolean") &&
     Array.isArray(value.knownPodColours) &&
     value.knownPodColours.length <= 5 &&
     value.knownPodColours.every(isColour) &&
@@ -180,7 +184,8 @@ export function isSafeWorkerMessage(
 
 function isSafeSimulationOutput(value: unknown): value is SimulationOutput {
   if (!isPlainRecord(value) || value.model !== SIMULATION_MODEL ||
-    !isPlainRecord(value.probabilities) || !isPlainRecord(value.unavailable)) return false;
+    !isPlainRecord(value.probabilities) || !isPlainRecord(value.unavailable) ||
+    !readLandMetadata(value)) return false;
   const entries = Object.entries(value.probabilities);
   const unavailable = Object.entries(value.unavailable);
   return (
@@ -207,4 +212,24 @@ function isSafeSimulationOutput(value: unknown): value is SimulationOutput {
     Number.isFinite(value.durationMs) &&
     value.durationMs >= 0
   );
+}
+
+export function readLandMetadata(value: Record<string, unknown>):
+  Pick<SimulationSummary, "landAssumptions" | "landDiagnostics"> | null {
+  const assumptions = value.landAssumptions;
+  const diagnostics = value.landDiagnostics;
+  if (!isPlainRecord(assumptions) || typeof assumptions.opponents !== "number" ||
+    !Number.isInteger(assumptions.opponents) || assumptions.opponents < 1 || assumptions.opponents > 5 ||
+    typeof assumptions.payLife !== "boolean" || !Array.isArray(diagnostics) ||
+    diagnostics.length > SECURITY_LIMITS.deckEntries * 6) return null;
+  const landDiagnostics: NonNullable<SimulationSummary["landDiagnostics"]> = [];
+  for (const diagnostic of diagnostics) {
+    if (!isPlainRecord(diagnostic) || !isSafeCardName(diagnostic.card) ||
+      (diagnostic.reason !== "entry" && diagnostic.reason !== "mana" && diagnostic.reason !== "fetch")) return null;
+    landDiagnostics.push({ card: diagnostic.card, reason: diagnostic.reason });
+  }
+  return {
+    landAssumptions: { opponents: assumptions.opponents, payLife: assumptions.payLife },
+    landDiagnostics,
+  };
 }

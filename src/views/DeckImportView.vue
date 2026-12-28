@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SimulationAssumptionsForm from "../components/analysis/SimulationAssumptionsForm.vue";
 import { ref, computed, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
@@ -805,6 +806,7 @@ const SAMPLE_DECK = `// Commander
                   {{ option.title }}
                 </option>
               </select>
+              <SimulationAssumptionsForm />
             </div>
 
             <button type="button" class="btn btn-tonal w-full" @click="rawText = SAMPLE_DECK">

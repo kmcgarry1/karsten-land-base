@@ -29,6 +29,14 @@ export function validateAnalysisSettings(value: unknown): AnalysisSettings {
   const settings: AnalysisSettings = { ...DEFAULT_ANALYSIS_SETTINGS, knownPodColours: [] };
 
   if (candidate.mode && VALID_MODES.has(candidate.mode)) settings.mode = candidate.mode;
+  if (typeof candidate.simulationOpponents === "number" &&
+    Number.isInteger(candidate.simulationOpponents) &&
+    candidate.simulationOpponents >= 1 && candidate.simulationOpponents <= 5) {
+    settings.simulationOpponents = candidate.simulationOpponents;
+  }
+  if (typeof candidate.simulationPayLife === "boolean") {
+    settings.simulationPayLife = candidate.simulationPayLife;
+  }
   if (typeof candidate.targetThreshold === "number" && Number.isFinite(candidate.targetThreshold)) {
     settings.targetThreshold = Math.min(0.99, Math.max(0.5, candidate.targetThreshold));
   }

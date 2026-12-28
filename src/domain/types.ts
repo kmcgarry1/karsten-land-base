@@ -291,6 +291,8 @@ export interface AnalysisSettings {
   knownPodColours: MtgColour[];
   targetThreshold: number; // default 0.90
   simulationIterations: number; // default 50000
+  simulationOpponents?: number;
+  simulationPayLife?: boolean;
   countMDFCsAsLands: boolean;
   countTaplandsTurnTwo: boolean; // Karsten optimistic rule (turn 2+ taplands count)
   countFellwarAsHalf: boolean;
@@ -311,11 +313,19 @@ export interface SimulationInput {
   iterations: number;
 }
 
-export const SIMULATION_MODEL = "mana-availability-v1";
+export const LEGACY_SIMULATION_MODEL = "mana-availability-v1";
+export const SIMULATION_MODEL = "mana-availability-v2";
 
 export interface SimulationSummary {
-  model: typeof SIMULATION_MODEL;
+  model: typeof SIMULATION_MODEL | typeof LEGACY_SIMULATION_MODEL;
   iterations: number;
+  landAssumptions?: { opponents: number; payLife: boolean };
+  landDiagnostics?: LandDiagnostic[];
+}
+
+export interface LandDiagnostic {
+  card: string;
+  reason: "entry" | "mana" | "fetch";
 }
 
 export interface SimulationOutput extends SimulationSummary {

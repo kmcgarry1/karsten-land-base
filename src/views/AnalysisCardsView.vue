@@ -18,6 +18,7 @@ import {
 import ColourIdentityBadge from "../components/shared/ColourIdentityBadge.vue";
 import ShareLinkDialog from "../components/shared/ShareLinkDialog.vue";
 import SimulationEstimate from "../components/analysis/SimulationEstimate.vue";
+import SimulationLandNotes from "../components/analysis/SimulationLandNotes.vue";
 import { COLOUR_CONFIG } from "../domain/constants";
 import type { CardAnalysisRow, MtgColour, SourceContribution } from "../domain/types";
 import { useAnalysisStore } from "../stores/analysis";
@@ -46,6 +47,7 @@ const expandedRows = ref<Set<string>>(new Set());
 const shareDialogOpen = ref(false);
 
 const report = computed(() => analysisStore.report);
+const simulationSummary = computed(() => analysisStore.cardSimulationSummary ?? report.value?.simulation);
 const commander = computed(() => deckStore.commanderInfo);
 const hasParsedDeck = computed(() => (deckStore.parsed?.entries.length ?? 0) > 0);
 const cardDataReady = computed(
@@ -276,6 +278,7 @@ function contributionGroups(row: CardAnalysisRow): Array<[string, SourceContribu
     </div>
 
     <template v-if="report">
+      <SimulationLandNotes v-if="simulationSummary" :summary="simulationSummary" />
       <p class="alert alert-info">{{ t("simulation.assumption") }}</p>
       <div class="overview-row">
         <div class="overview-stat">

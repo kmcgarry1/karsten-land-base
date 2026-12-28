@@ -1,6 +1,7 @@
-import { ALL_COLOURS, type CardRecord, type ManaSourceProfile, type MtgColour, type MtgColourOrColourless } from "../domain/types";
+import { ALL_COLOURS, type CardRecord, type LandDiagnostic, type ManaSourceProfile, type MtgColour, type MtgColourOrColourless } from "../domain/types";
 import { parseSimulationCost, type ManaCost } from "./simulation-cost";
 import { BASIC_SUBTYPE_TO_COLOUR, FETCHLAND_TARGETS } from "../domain/constants";
+import { readEntryRule, readLandAbilities, type EntryRule, type LandAbility } from "./simulation-land";
 
 export type Production = MtgColourOrColourless[][];
 
@@ -14,7 +15,14 @@ export interface TrialCard {
   subtypes: string[];
   basic: boolean;
   fetchable?: boolean;
-  fetch?: { subtypes: string[]; basicOnly: boolean; tapped: boolean };
+  fetch?: { subtypes: string[]; basicOnly: boolean; tapped: boolean; life?: boolean };
+  entry?: EntryRule;
+  abilities?: LandAbility[];
+  handSubtypes?: string[];
+  landFaces?: TrialCard[];
+  creature?: boolean;
+  fodderCost?: ManaCost | null;
+  diagnostics?: LandDiagnostic["reason"][];
 }
 
 const typedFetches = new Set([
@@ -51,13 +59,22 @@ export function toTrialCard(
   countMdfcs: boolean,
 ): TrialCard {
   const frontType = (card.faces?.[0]?.typeLine ?? card.typeLine).split(" // ")[0]!;
+  const modalLands = card.layout === "modal_dfc" && card.faces?.every((face) => /\bLand\b/i.test(face.typeLine.split("—")[0]!))
+    ? card.faces : undefined;
+  if (modalLands && modalLands.length > 1) {
+    const options = modalLands.map((face) =>
+      toTrialCard({ ...card, layout: undefined, faces: undefined, name: face.name,
+        typeLine: face.typeLine, oracleText: face.oracleText, producedMana: face.producedMana },
+      undefined, identity, countMdfcs));
+    return { ...options[0]!, name: card.name, landFaces: options };
+  }
   const landFace = countMdfcs && card.layout === "modal_dfc"
     ? card.faces?.find((face) => /\bLand\b/i.test(face.typeLine.split("—")[0]!))
     : undefined;
   const type = (landFace?.typeLine ?? frontType).split("—");
   const land = /\bLand\b/i.test(type[0] ?? "");
   const frontIsLand = /\bLand\b/i.test(frontType.split("—")[0] ?? "");
-  const oracle = landFace?.oracleText ?? card.oracleText;
+  const oracle = landFace?.oracleText ?? card.faces?.[0]?.oracleText ?? card.oracleText;
   const creature = /\bCreature\b/i.test(type[0] ?? "");
   const deployment = !land && profile && (profile.sourceType === "manaDork" || profile.sourceType === "manaRock" || profile.sourceType === "twoManaRock")
     ? parseSimulationCost(card.manaCost) : null;
@@ -82,8 +99,20 @@ export function toTrialCard(
         subtypes: FETCHLAND_TARGETS[card.name]!,
         basicOnly: basicFetches.has(card.name),
         tapped: basicFetches.has(card.name) && card.name !== "Prismatic Vista",
+        life: typedFetches.has(card.name) || card.name === "Prismatic Vista",
       }
     : undefined;
+  const entry = land ? readEntryRule(oracle ?? "") : undefined;
+  const diagnostics: LandDiagnostic["reason"][] = [];
+  if (land && !entry && (/enters(?: the battlefield)? tapped unless/i.test(oracle ?? "") ||
+    /if you don.t, (?:it|this land) enters(?: the battlefield)? tapped/i.test(oracle ?? "") ||
+    profile?.untapCondition === "bounce")) diagnostics.push("entry");
+  if (land && oracle?.split("\n").some((line) => /create a treasure token/i.test(line) ||
+    (/: Add /i.test(line) && !line.startsWith("(") &&
+      !productionFromText(line, identity).length && !readLandAbilities(line).length))) {
+    diagnostics.push("mana");
+  }
+  if (land && profile?.isFetchland && (!fetch || card.name === "Fabled Passage")) diagnostics.push("fetch");
   return {
     name: card.name, land,
     tapped: Boolean(profile?.isTappedOnEntry || profile?.untapCondition && profile.untapCondition !== "none" ||
@@ -93,5 +122,11 @@ export function toTrialCard(
     basic,
     fetchable: frontIsLand,
     fetch,
+    handSubtypes: frontIsLand ? frontType.split("—")[1]?.trim().split(/\s+/) ?? [] : [],
+    entry,
+    abilities: land ? readLandAbilities(oracle ?? "") : undefined,
+    creature,
+    fodderCost: creature ? parseSimulationCost(card.faces?.[0]?.manaCost ?? card.manaCost) : null,
+    diagnostics,
   };
 }

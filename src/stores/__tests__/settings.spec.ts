@@ -1,4 +1,5 @@
 import { createPinia, setActivePinia } from "pinia";
+import { nextTick } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_ANALYSIS_SETTINGS } from "../../domain/constants";
 import { useSettingsStore, validateSettings } from "../settings";
@@ -12,6 +13,17 @@ beforeEach(() => {
 });
 
 describe("validateSettings", () => {
+  it("defaults old or invalid assumptions and persists valid replacements", async () => {
+    expect(validateSettings({ simulationOpponents: 0, simulationPayLife: "false" }))
+      .toMatchObject({ simulationOpponents: 3, simulationPayLife: true });
+    const store = useSettingsStore();
+    store.applySettings({ ...DEFAULT_ANALYSIS_SETTINGS, simulationOpponents: 1, simulationPayLife: false });
+    await nextTick();
+    expect(localStorage.setItem).toHaveBeenCalledWith(
+      expect.any(String), expect.stringContaining('"simulationOpponents":1'),
+    );
+    expect(store.settings.simulationPayLife).toBe(false);
+  });
   it("falls back to defaults for malformed values", () => {
     expect(validateSettings(null)).toEqual(DEFAULT_ANALYSIS_SETTINGS);
     expect(validateSettings({ mode: "bad", targetThreshold: "high" })).toEqual(

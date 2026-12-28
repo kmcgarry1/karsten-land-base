@@ -7,6 +7,7 @@ import { isWorkerMessage, useAnalysisStore } from "../analysis";
 import { isSafeWorkerMessage } from "../../security/simulation";
 
 describe("worker message validation", () => {
+  const metadata = { landAssumptions: { opponents: 3, payLife: true }, landDiagnostics: [] };
   it("ignores unknown worker message types", () => {
     expect(isWorkerMessage({ type: "unknown", payload: {} })).toBe(false);
   });
@@ -21,21 +22,21 @@ describe("worker message validation", () => {
     expect(
       isWorkerMessage({
         type: "result",
-        payload: { model: SIMULATION_MODEL, unavailable: {}, probabilities: { a: 0.9 }, iterations: 100, durationMs: 5 },
+        payload: { ...metadata, model: SIMULATION_MODEL, unavailable: {}, probabilities: { a: 0.9 }, iterations: 100, durationMs: 5 },
       }),
     ).toBe(true);
     expect(isWorkerMessage({ type: "progress", payload: { progress: 2 } })).toBe(false);
     expect(
       isWorkerMessage({
         type: "result",
-        payload: { model: SIMULATION_MODEL, unavailable: {}, probabilities: { a: 1.1 }, iterations: 100, durationMs: 5 },
+        payload: { ...metadata, model: SIMULATION_MODEL, unavailable: {}, probabilities: { a: 1.1 }, iterations: 100, durationMs: 5 },
       }),
     ).toBe(false);
     expect(
       isSafeWorkerMessage(
         {
           type: "result",
-          payload: { model: SIMULATION_MODEL, unavailable: {}, probabilities: { unexpected: 0.9 }, iterations: 100, durationMs: 5 },
+          payload: { ...metadata, model: SIMULATION_MODEL, unavailable: {}, probabilities: { unexpected: 0.9 }, iterations: 100, durationMs: 5 },
         },
         new Set(["expected"]),
       ),

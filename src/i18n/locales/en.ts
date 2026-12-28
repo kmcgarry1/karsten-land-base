@@ -102,6 +102,13 @@ export const en = {
     exactDescription: "Monte Carlo",
   },
   simulation: {
+    opponents: "Number of opponents",
+    payLife: "Assume land life payments are affordable",
+    opponentCount: "Configured opponents: {count}",
+    lifeAllowed: "Land life payments are assumed affordable. Damage does not change a life total.",
+    lifeDisabled: "Optional land life payments are disabled. Damage does not change a life total.",
+    skipped: "Skipped land abilities",
+    skippedReason: { entry: "Entry condition", mana: "Mana ability", fetch: "Library search" },
     "unsupported-cost": "Unavailable: unsupported or unknown mana cost",
     "no-trials": "Unavailable: no trials completed",
     notRun: "Not run",
@@ -112,7 +119,7 @@ export const en = {
     runVisible: "Simulate visible cards",
     cancel: "Cancel simulation",
     legacy: "Earlier simulation model",
-    legacyDetail: "These saved estimates use the earlier source-counting model.",
+    legacyDetail: "These saved estimates use an earlier simulation model.",
   },
   common: {
     back: "Back",
