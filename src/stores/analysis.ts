@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { ref, computed } from "vue";
+import { ref, computed, shallowRef } from "vue";
 import type {
   SpellTarget,
   AnalysisReport,
@@ -12,6 +12,7 @@ import type {
 } from "../domain/types";
 import { explainSourcesForTarget, runKarstenAnalysis } from "../engines/karsten";
 import { cardToSpellTarget } from "../engines/karsten";
+import { simulationCostText } from "../engines/simulation-cost";
 import { useCardDataStore } from "./cardData";
 import { useDeckStore } from "./deck";
 import { useSettingsStore } from "./settings";
@@ -24,15 +25,17 @@ export const useAnalysisStore = defineStore("analysis", () => {
   const report = ref<AnalysisReport | null>(null);
   const isAnalysing = ref(false);
   const simulationProgress = ref(0);
-  const simulationWorker = ref<Worker | null>(null);
+  const simulationWorker = shallowRef<Worker | null>(null);
   const analysisError = ref("");
   const cardExactProgress = ref(0);
   const cardExactRunning = ref(false);
   const cardExactError = ref("");
   const cardExactProbabilities = ref<Record<string, number>>({});
+  const cardSimulation = ref<SimulationOutput | null>(null);
   const cardExactSignature = ref("");
   let simulationTimer: ReturnType<typeof setTimeout> | null = null;
   let simulationReject: ((reason: Error) => void) | null = null;
+  let runId = 0;
 
   const cardDataStore = useCardDataStore();
   const deckStore = useDeckStore();
@@ -51,6 +54,7 @@ export const useAnalysisStore = defineStore("analysis", () => {
   const overallHealth = computed(() => {
     if (!report.value) return null;
     const failing = failingTargets.value.length;
+    if (report.value.spellResults.some((result) => result.status === "pending") && failing === 0) return "warn";
     const total = report.value.spellResults.length;
     if (total === 0) return "pass";
     if (failing === 0) return "pass";
@@ -66,11 +70,15 @@ export const useAnalysisStore = defineStore("analysis", () => {
         quantity: card.quantity,
         typeLine: card.typeLine,
         manaCost: card.manaCost,
+        oracleText: card.oracleText,
+        producedMana: card.producedMana,
+        layout: card.layout,
+        faces: card.faces,
         cmc: card.cmc,
         isCommander: card.isCommander,
       })),
       settings: settingsStore.settings,
-      profiles: Object.keys(cardDataStore.profilesWithQuantity).sort(),
+      profiles: cardDataStore.profilesWithQuantity,
     }),
   );
 
@@ -99,21 +107,21 @@ export const useAnalysisStore = defineStore("analysis", () => {
         ? allCardReport.spellResults.find((result) => result.target.id === target.id) ?? null
         : null;
       const selectedResult = findResultForCard(card, report.value?.spellResults ?? []);
-      const exactFromCardRun =
-        cardExactSignature.value === cardAnalysisSignature.value && target
-          ? cardExactProbabilities.value[target.id]
-          : undefined;
-      const exactProbability =
-        typeof exactFromCardRun === "number"
-          ? exactFromCardRun
-          : selectedResult?.exactProbability ?? null;
+      const current = cardExactSignature.value === cardAnalysisSignature.value ? cardSimulation.value : null;
+      const rowId = cardViewTargetId(card);
+      const simulated = current && (
+        Object.prototype.hasOwnProperty.call(current.probabilities, rowId) ||
+        Object.prototype.hasOwnProperty.call(current.unavailable, rowId)
+      );
 
       return {
         id: cardViewTargetId(card),
         card,
         target,
         karstenResult,
-        exactProbability,
+        exactProbability: simulated ? current.probabilities[rowId] ?? null : selectedResult?.exactProbability ?? null,
+        simulationUnavailable: simulated ? current.unavailable[rowId] : selectedResult?.simulationUnavailable,
+        simulationTrials: simulated ? current.iterations : selectedResult ? report.value?.simulation?.iterations : undefined,
         sourceBreakdown:
           target && karstenResult
             ? explainSourcesForTarget({
@@ -199,49 +207,65 @@ export const useAnalysisStore = defineStore("analysis", () => {
   async function runSimulation(): Promise<void> {
     const commander = deckStore.commanderInfo;
     if (!commander) throw new Error("No commander info");
+    cancelSimulation("Simulation replaced by a newer request.");
+    const requestId = runId;
     simulationProgress.value = 0;
     isAnalysing.value = true;
     const input: SimulationInput = {
       deck: deckStore.cards.filter((card) => !card.isCommander),
       commander,
-      targets: targets.value,
+      targets: withSimulationCosts(targets.value),
       settings: settingsStore.settings,
       sourceProfiles: cardDataStore.profilesWithQuantity,
       iterations: settingsStore.settings.simulationIterations,
     };
-    const output = await executeSimulation(input, (progress) => {
-      simulationProgress.value = progress;
-    });
-    if (report.value) {
-      for (const result of report.value.spellResults) {
-        const probability = output.probabilities[result.target.id];
-        if (probability !== undefined) {
-          result.exactProbability = probability;
-          result.status = probability >= result.target.probabilityThreshold ? "pass" : "fail";
+    try {
+      if (!input.targets.length) return;
+      const output = await executeSimulation(input, (progress) => {
+        simulationProgress.value = progress;
+      });
+      if (requestId !== runId) return;
+      if (report.value) {
+        for (const result of report.value.spellResults) {
+          const probability = output.probabilities[result.target.id];
+          result.exactProbability = probability ?? null;
+          result.simulationUnavailable = output.unavailable[result.target.id];
+          result.status = probability === undefined ? "pending" :
+            probability >= result.target.probabilityThreshold ? "pass" : "fail";
         }
+        report.value = {
+          ...report.value, mode: "exact", timestamp: Date.now(),
+          simulation: { model: output.model, iterations: output.iterations },
+        };
       }
-      report.value = { ...report.value, mode: "exact", timestamp: Date.now() };
+      simulationProgress.value = 1;
+    } finally {
+      if (requestId === runId) isAnalysing.value = false;
     }
-    simulationProgress.value = 1;
-    isAnalysing.value = false;
   }
 
   async function runExactForCardRows(rowIds: string[]): Promise<void> {
     const commander = deckStore.commanderInfo;
     if (!commander) throw new Error("No commander info");
-    const rows = allCardRows.value.filter((row) => row.target && rowIds.includes(row.id));
+    const rows = allCardRows.value.filter((row) => rowIds.includes(row.id));
     if (rows.length === 0) {
       cardExactProbabilities.value = {};
+      cardSimulation.value = null;
       cardExactProgress.value = 1;
       return;
     }
+    cancelSimulation("Simulation replaced by a newer request.");
+    const requestId = runId;
+    const signature = cardAnalysisSignature.value;
     cardExactRunning.value = true;
     cardExactProgress.value = 0;
     cardExactError.value = "";
     const input: SimulationInput = {
       deck: deckStore.cards.filter((card) => !card.isCommander),
       commander,
-      targets: rows.map((row) => row.target!),
+      targets: withSimulationCosts(rows.map((row) => row.target ?? {
+        ...cardToSpellTarget(row.card), id: row.id,
+      })),
       settings: settingsStore.settings,
       sourceProfiles: cardDataStore.profilesWithQuantity,
       iterations: settingsStore.settings.simulationIterations,
@@ -250,22 +274,29 @@ export const useAnalysisStore = defineStore("analysis", () => {
       const output = await executeSimulation(input, (progress) => {
         cardExactProgress.value = progress;
       });
+      if (requestId !== runId) return;
       cardExactProbabilities.value = output.probabilities;
-      cardExactSignature.value = cardAnalysisSignature.value;
+      cardSimulation.value = output;
+      cardExactSignature.value = signature;
       cardExactProgress.value = 1;
     } catch (error) {
-      cardExactError.value = error instanceof Error ? error.message : "Card exact simulation failed";
+      if (requestId === runId) cardExactError.value = error instanceof Error ? error.message : "Card exact simulation failed";
       throw error;
     } finally {
-      cardExactRunning.value = false;
+      if (requestId === runId) cardExactRunning.value = false;
     }
+  }
+
+  function withSimulationCosts(entries: SpellTarget[]): SpellTarget[] {
+    return entries.map((target) => ({ ...target, manaCost: simulationCostText(target, deckStore.cards) }));
   }
 
   function executeSimulation(
     input: SimulationInput,
     onProgress: (progress: number) => void,
   ): Promise<SimulationOutput> {
-    const limitError = simulationLimitError(input.iterations, input.targets.length);
+    const limitError = simulationLimitError(input.iterations, input.targets.length,
+      input.targets.reduce((turns, target) => turns + target.targetTurn, 0));
     if (limitError || !isSafeSimulationInput(input)) {
       return Promise.reject(
         new SecurityServiceError(
@@ -274,7 +305,6 @@ export const useAnalysisStore = defineStore("analysis", () => {
         ),
       );
     }
-    cancelSimulation("Simulation replaced by a newer request.");
     return new Promise((resolve, reject) => {
       const worker = new Worker(new URL("../engines/simulation.worker.ts", import.meta.url), {
         type: "module",
@@ -284,6 +314,7 @@ export const useAnalysisStore = defineStore("analysis", () => {
       const expectedIds = new Set(input.targets.map((target) => target.id));
 
       const cleanup = () => {
+        if (simulationWorker.value !== worker) return;
         if (simulationTimer) clearTimeout(simulationTimer);
         simulationTimer = null;
         simulationReject = null;
@@ -303,6 +334,7 @@ export const useAnalysisStore = defineStore("analysis", () => {
         SECURITY_LIMITS.simulationTimeoutMs,
       );
       worker.onmessage = (event: MessageEvent<unknown>) => {
+        if (simulationWorker.value !== worker) return;
         const message = event.data;
         if (!isSafeWorkerMessage(message, expectedIds)) {
           fail("Simulation worker returned an invalid message.");
@@ -310,18 +342,28 @@ export const useAnalysisStore = defineStore("analysis", () => {
         }
         if (message.type === "progress") onProgress(message.payload.progress);
         else if (message.type === "result") {
+          if (message.payload.iterations > input.iterations ||
+            (Object.keys(message.payload.probabilities).length && message.payload.iterations !== input.iterations)) {
+            fail("Simulation worker returned an invalid trial count.");
+            return;
+          }
           cleanup();
           resolve(message.payload);
         } else fail(message.payload.message);
       };
       worker.onerror = (error) => fail(error.message || "Simulation worker failed");
-      worker.postMessage(
-        JSON.parse(JSON.stringify({ type: "start", payload: input } satisfies WorkerMessage)),
-      );
+      try {
+        worker.postMessage(
+          JSON.parse(JSON.stringify({ type: "start", payload: input } satisfies WorkerMessage)),
+        );
+      } catch {
+        fail("Could not start the simulation worker.");
+      }
     });
   }
 
   function cancelSimulation(message = "Simulation cancelled.") {
+    runId++;
     const reject = simulationReject;
     simulationReject = null;
     if (simulationTimer) clearTimeout(simulationTimer);
@@ -335,18 +377,18 @@ export const useAnalysisStore = defineStore("analysis", () => {
 
   /** Run analysis based on current mode setting. */
   async function analyse() {
-    isAnalysing.value = true;
     analysisError.value = "";
+    let requestId = runId;
     try {
       runKarsten();
       if (settingsStore.settings.mode === "exact") {
-        await runSimulation();
+        const run = runSimulation();
+        requestId = runId;
+        await run;
       }
     } catch (err) {
-      analysisError.value = err instanceof Error ? err.message : "Analysis failed.";
+      if (requestId === runId) analysisError.value = err instanceof Error ? err.message : "Analysis failed.";
       throw err;
-    } finally {
-      isAnalysing.value = false;
     }
   }
 
@@ -358,6 +400,7 @@ export const useAnalysisStore = defineStore("analysis", () => {
     cardExactRunning.value = false;
     cardExactError.value = "";
     cardExactProbabilities.value = {};
+    cardSimulation.value = null;
     cardExactSignature.value = "";
   }
 

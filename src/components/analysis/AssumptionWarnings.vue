@@ -23,7 +23,7 @@ const showAssumptions = ref(false);
     <div v-if="mode === 'karsten'" class="alert alert-info note-alert">
       <Zap :size="14" />
       Strict Karsten mode: probabilities are hypergeometric estimates. Run
-      <strong>Exact Simulation</strong> for Monte Carlo accuracy.
+      <strong>Mana Simulation</strong> for a turn-by-turn estimate.
     </div>
 
     <button type="button" class="btn btn-ghost assumptions-toggle" @click="showAssumptions = !showAssumptions">

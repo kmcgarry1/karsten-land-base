@@ -16,7 +16,7 @@ Use the adjacent theme picker to choose **System**, **Light**, or **Dark**. Syst
 
 On a new installation, the app opens a short setup wizard before deck import. It explains and configures:
 
-- Strict Karsten or Exact Simulation mode;
+- Strict Karsten or Mana Simulation mode;
 - an 80%, 90%, or 95% cast-on-curve goal;
 - recommended or strict source-counting assumptions;
 - known colours in your regular pod; and
@@ -95,7 +95,7 @@ Settings can be changed on the import screen or the dedicated **Settings** page.
 
 **Strict Karsten** is the default. It quickly compares weighted source counts with Commander source targets and produces a hypergeometric probability estimate.
 
-**Exact Simulation** runs a Monte Carlo simulation in a Web Worker. Despite its UI name, it remains a model: it simulates draws, a fixed mulligan policy, and source availability, but not every sequencing choice, generic-mana constraint, spell interaction, or replacement effect.
+**Mana Simulation** estimates whether you can pay the full mana cost of a supported spell by its target turn. It samples hands and draws in a Web Worker, follows a fixed play policy, and assumes you have access to the spell. Unsupported costs are marked unavailable.
 
 Read [Analysis methodology](analysis-methodology.md) before using either result as a deck-building threshold.
 
@@ -113,7 +113,7 @@ The per-colour **needed sources** figure comes from the fixed Karsten-style sour
 - **Fellwar Stone at 1/2 weight:** discounts it when opposing colours are unknown.
 - **Known pod colours:** counts opponent-dependent production at a higher weight for colours known to be present among opponents.
 
-These settings primarily affect Strict Karsten analysis. See the methodology's simulation limitations before assuming that each toggle is reproduced by Exact Simulation.
+These settings primarily affect Strict Karsten analysis. The methodology describes which settings and assumptions Mana Simulation uses.
 
 ### Simulation iterations
 
@@ -178,7 +178,7 @@ Warnings call out conditions such as low land count, many tapped lands, or degra
 
 Select **Card view** to inspect nonland cards across the deck. You can switch between table and grid layouts, search, filter by colour or mana value, and restrict the results to failures. Expanded rows show requirements, notes, and source contributions.
 
-The card view can run Exact Simulation for the currently filtered cards. Large result sets and high iteration counts take longer.
+The card view can run Mana Simulation for the currently filtered cards. Large result sets and high iteration counts take longer.
 
 ### Copying a report
 
@@ -224,7 +224,7 @@ Check spelling and punctuation, try the full Scryfall split-card or double-faced
 
 ### Results changed after switching mode
 
-The two modes use different models. Strict Karsten uses weighted effective sources and a fast probability estimate; Exact Simulation samples opening hands and draws. Differences are expected, particularly for tapped or conditional sources.
+Strict Karsten estimates coloured source coverage from weighted sources. Mana Simulation samples opening hands, draws, and turn-by-turn payments. Differences are expected, particularly for tapped or conditional sources.
 
 ### Saved data disappeared
 

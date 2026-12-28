@@ -20,10 +20,10 @@ function storageMock(): Storage {
   };
 }
 
-function buildValidShare(): string {
+function buildValidShare(legacy = false): string {
   const payload = createSharedPayload({
     report: {
-      mode: "karsten",
+      mode: legacy ? "exact" : "karsten",
       commanderInfo: {
         names: ["Talrand, Sky Summoner"],
         colourIdentity: ["U"],
@@ -48,7 +48,7 @@ function buildValidShare(): string {
           },
           sourceCounts: {},
           heuristicProbability: 0.91,
-          exactProbability: null,
+          exactProbability: legacy ? 0.965 : null,
           status: "pass",
           colourBottleneck: null,
           notes: [],
@@ -138,6 +138,12 @@ describe("SharedAnalysisView", () => {
     expect(wrapper.text()).toContain("Viewing shared results in read-only mode.");
     expect(wrapper.text()).toContain("Blue Tempo");
     expect(wrapper.text()).toContain("Counterspell");
+  });
+
+  it("keeps historical simulation values and identifies the earlier model", async () => {
+    const { wrapper } = await mountWithQuery(buildValidShare(true));
+    expect(wrapper.text()).toContain("Earlier simulation model");
+    expect(wrapper.text()).toContain("96.5%");
   });
 
   it("shows invalid-link error for malformed payload", async () => {

@@ -43,6 +43,7 @@ export interface ScryfallCard {
 
 export interface CardRecord {
   scryfallId?: string;
+  layout?: string;
   name: string;
   typeLine: string;
   manaCost?: string;
@@ -140,6 +141,7 @@ export type PriorityTier = "must" | "nice" | "late";
 export interface SpellTarget {
   id: string;
   cardName: string;
+  manaCost?: string;
   targetTurn: number;
   requiredPips: Partial<Record<MtgColour, number>>; // e.g. { U: 2, B: 1 }
   totalManaValue: number;
@@ -168,6 +170,7 @@ export interface SpellAnalysisResult {
   sourceCounts: Partial<Record<MtgColour, ColourSourceCount>>;
   heuristicProbability: number; // Karsten heuristic estimate (hypergeom)
   exactProbability: number | null; // Monte Carlo simulation
+  simulationUnavailable?: SimulationUnavailableReason;
   status: AnalysisStatus;
   colourBottleneck: MtgColour | null;
   notes: string[];
@@ -203,6 +206,8 @@ export interface CardAnalysisRow {
   target: SpellTarget | null;
   karstenResult: SpellAnalysisResult | null;
   exactProbability: number | null;
+  simulationUnavailable?: SimulationUnavailableReason;
+  simulationTrials?: number;
   sourceBreakdown: SourceExplanation | null;
   image: string;
   isSelectedTarget: boolean;
@@ -210,6 +215,7 @@ export interface CardAnalysisRow {
 
 export interface AnalysisReport {
   mode: "karsten" | "exact";
+  simulation?: SimulationSummary;
   commanderInfo: CommanderInfo;
   deckName?: string;
   landCount: number;
@@ -305,11 +311,20 @@ export interface SimulationInput {
   iterations: number;
 }
 
-export interface SimulationOutput {
-  probabilities: Record<string, number>; // target.id → probability
+export const SIMULATION_MODEL = "mana-availability-v1";
+
+export interface SimulationSummary {
+  model: typeof SIMULATION_MODEL;
   iterations: number;
+}
+
+export interface SimulationOutput extends SimulationSummary {
+  probabilities: Record<string, number>; // target.id → probability
+  unavailable: Record<string, SimulationUnavailableReason>;
   durationMs: number;
 }
+
+export type SimulationUnavailableReason = "unsupported-cost" | "no-trials";
 
 export type WorkerMessage =
   | { type: "start"; payload: SimulationInput }

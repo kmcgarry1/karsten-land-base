@@ -24,6 +24,8 @@ describe("security boundaries", () => {
     expect(isDeckTextWithinLimits("x".repeat(SECURITY_LIMITS.deckTextCharacters + 1))).toBe(false);
     expect(simulationLimitError(200_000, 100)).toBeNull();
     expect(simulationLimitError(200_000, 101)).toContain("too large");
+    expect(simulationLimitError(200_000, 100, 301)).toContain("too large");
+    expect(simulationLimitError(50_000, 45, 250)).toBeNull();
   });
 
   it("only accepts approved Scryfall image origins", () => {

@@ -12,6 +12,7 @@ export const SECURITY_LIMITS = Object.freeze({
   simulationTargets: 500,
   simulationCards: 1_000,
   simulationWorkBudget: 20_000_000,
+  simulationTurnBudget: 60_000_000,
   simulationTimeoutMs: 60_000,
   remoteTextCharacters: 20_000,
   workerErrorCharacters: 500,
@@ -25,7 +26,7 @@ export function isDeckTextWithinLimits(text: string): boolean {
   return text.split(/\r?\n/, SECURITY_LIMITS.deckLines + 1).length <= SECURITY_LIMITS.deckLines;
 }
 
-export function simulationLimitError(iterations: number, targetCount: number): string | null {
+export function simulationLimitError(iterations: number, targetCount: number, totalTargetTurns = 0): string | null {
   if (
     !Number.isInteger(iterations) ||
     iterations < SECURITY_LIMITS.simulationIterationsMin ||
@@ -40,7 +41,8 @@ export function simulationLimitError(iterations: number, targetCount: number): s
   ) {
     return `Simulation targets must be between 1 and ${SECURITY_LIMITS.simulationTargets}.`;
   }
-  if (iterations * targetCount > SECURITY_LIMITS.simulationWorkBudget) {
+  if (iterations * targetCount > SECURITY_LIMITS.simulationWorkBudget ||
+    iterations * totalTargetTurns > SECURITY_LIMITS.simulationTurnBudget) {
     return "This simulation is too large. Reduce the selected cards or simulation iterations.";
   }
   return null;

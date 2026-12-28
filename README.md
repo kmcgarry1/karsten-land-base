@@ -34,7 +34,7 @@ The results are decision-support estimates, not guarantees. Card classification 
 3. Paste a decklist, or select **Load Muldrotha sample deck**.
 4. Review the parsed cards and confirm one or two commanders.
 5. Select **Fetch card data**.
-6. Choose **Strict Karsten** for a fast estimate or **Exact Simulation** for a slower Monte Carlo estimate.
+6. Choose **Strict Karsten** for a fast estimate or **Mana Simulation** for a turn-by-turn Monte Carlo estimate.
 7. Select **Run analysis**.
 8. Review target results, source breakdowns, assumptions, and recommendations.
 

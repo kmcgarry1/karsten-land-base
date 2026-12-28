@@ -17,6 +17,7 @@ import {
 } from "lucide-vue-next";
 import ColourIdentityBadge from "../components/shared/ColourIdentityBadge.vue";
 import ShareLinkDialog from "../components/shared/ShareLinkDialog.vue";
+import SimulationEstimate from "../components/analysis/SimulationEstimate.vue";
 import { COLOUR_CONFIG } from "../domain/constants";
 import type { CardAnalysisRow, MtgColour, SourceContribution } from "../domain/types";
 import { useAnalysisStore } from "../stores/analysis";
@@ -264,15 +265,18 @@ function contributionGroups(row: CardAnalysisRow): Array<[string, SourceContribu
 
     <div v-if="analysisStore.cardExactRunning" class="card card-pad">
       <div class="pb-2 text-sm text-[var(--text-muted)]">
-        Running exact simulation for visible cards...
-        {{ Math.round(analysisStore.cardExactProgress * 100) }}%
+        {{ t("analysis.runningSimulation", { progress: Math.round(analysisStore.cardExactProgress * 100) }) }}
       </div>
+      <button type="button" class="btn btn-ghost mt-2" @click="analysisStore.cancelSimulation()">
+        {{ t("simulation.cancel") }}
+      </button>
       <div class="progress-track">
         <div class="progress-bar" :style="{ width: `${analysisStore.cardExactProgress * 100}%` }" />
       </div>
     </div>
 
     <template v-if="report">
+      <p class="alert alert-info">{{ t("simulation.assumption") }}</p>
       <div class="overview-row">
         <div class="overview-stat">
           <span class="stat-label">Nonland cards</span>
@@ -283,7 +287,7 @@ function contributionGroups(row: CardAnalysisRow): Array<[string, SourceContribu
           <span class="stat-value">{{ scoredCount }}/{{ allRows.length }}</span>
         </div>
         <div class="overview-stat">
-          <span class="stat-label">Exact scored</span>
+          <span class="stat-label">{{ t("simulation.scored") }}</span>
           <span class="stat-value">{{ exactScoredCount }}/{{ allRows.length }}</span>
         </div>
         <div class="overview-stat">
@@ -357,7 +361,7 @@ function contributionGroups(row: CardAnalysisRow): Array<[string, SourceContribu
 
         <label class="check-filter">
           <input v-model="exactOnly" type="checkbox" />
-          Exact scored
+          {{ t("simulation.scored") }}
         </label>
 
         <button
@@ -367,7 +371,7 @@ function contributionGroups(row: CardAnalysisRow): Array<[string, SourceContribu
           @click="runExactForVisible"
         >
           <Dices :size="16" />
-          Run exact for visible
+          {{ t("simulation.runVisible") }}
         </button>
       </section>
 
@@ -381,7 +385,7 @@ function contributionGroups(row: CardAnalysisRow): Array<[string, SourceContribu
               <th>Pips</th>
               <th>Turn</th>
               <th>Karsten</th>
-              <th>Exact</th>
+              <th>{{ t("modes.exactShort") }}</th>
               <th>Status</th>
               <th>Bottleneck</th>
               <th>Target</th>
@@ -404,7 +408,7 @@ function contributionGroups(row: CardAnalysisRow): Array<[string, SourceContribu
                   {{ formatProb(row.karstenResult?.heuristicProbability) }}
                 </td>
                 <td :class="scoreClass(row, row.exactProbability)">
-                  {{ formatProb(row.exactProbability) }}
+                  <SimulationEstimate :probability="row.exactProbability" :unavailable="row.simulationUnavailable" :trials="row.simulationTrials" />
                 </td>
                 <td>
                   <span class="status-chip" :class="statusClass(row)">
@@ -515,9 +519,9 @@ function contributionGroups(row: CardAnalysisRow): Array<[string, SourceContribu
                 </span>
               </div>
               <div class="score-box">
-                <span class="score-label"><Dices :size="13" /> Exact</span>
+                <span class="score-label"><Dices :size="13" /> {{ t("modes.exactShort") }}</span>
                 <span class="score-value" :class="scoreClass(row, row.exactProbability)">
-                  {{ formatProb(row.exactProbability) }}
+                  <SimulationEstimate :probability="row.exactProbability" :unavailable="row.simulationUnavailable" :trials="row.simulationTrials" />
                 </span>
               </div>
             </div>
