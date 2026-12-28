@@ -667,7 +667,7 @@ function buildRecommendations(
         affectedColours: Object.keys(result.target.requiredPips) as MtgColour[],
         estimatedSourceDelta: {},
         tradeOffNote:
-          "Alternatively, switch to Exact Simulation mode for a more accurate assessment.",
+          "Mana Simulation provides a separate turn-by-turn estimate.",
       });
     }
   }
@@ -702,6 +702,7 @@ export function cardToSpellTarget(
   return {
     id: `${card.name}-${Date.now()}`,
     cardName: face?.name ?? card.name,
+    manaCost: manaCost || undefined,
     targetTurn: Math.max(1, Math.min(10, cmc)),
     requiredPips: parsePipRequirements(manaCost),
     totalManaValue: cmc,

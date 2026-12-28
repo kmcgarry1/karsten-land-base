@@ -7,6 +7,7 @@ import AnalysisView from "../AnalysisView.vue";
 import AnalysisCardsView from "../AnalysisCardsView.vue";
 import { useAnalysisStore } from "../../stores/analysis";
 import { useDeckStore } from "../../stores/deck";
+import { SIMULATION_MODEL } from "../../domain/types";
 
 function storageMock(): Storage {
   const values = new Map<string, string>();
@@ -182,5 +183,32 @@ describe("Analysis share actions", () => {
 
     await wrapper.get('[data-test="close-share"]').trigger("click");
     expect(wrapper.get('[data-test="share-dialog"]').attributes("data-open")).toBe("false");
+  });
+
+  it("distinguishes zero from unavailable and labels heuristic advice in simulation views", async () => {
+    const report = useAnalysisStore().report!;
+    report.mode = "exact";
+    report.simulation = { model: SIMULATION_MODEL, iterations: 10_000 };
+    const zero = report.spellResults[0]!;
+    zero.exactProbability = 0;
+    zero.status = "fail";
+    report.spellResults.push({
+      ...zero,
+      target: { ...zero.target, id: "unknown", cardName: "Unknown Spell" },
+      exactProbability: null, status: "pending", simulationUnavailable: "unsupported-cost",
+    });
+    useDeckStore().setCards(["Counterspell", "Unknown Spell"].map((name) => ({
+      name, typeLine: "Instant", colourIdentity: ["U"], quantity: 1, cmc: 2,
+      manaCost: name === "Counterspell" ? "{U}{U}" : "{X}{U}",
+    })));
+    const summary = await mountAnalysisView();
+    expect(summary.text()).toContain("0.0%");
+    expect(summary.text()).toContain("Unavailable: unsupported or unknown mana cost");
+    expect(summary.text()).toContain("10,000 trials");
+    expect(summary.text()).toContain("Karsten recommendations");
+    const cards = await mountAnalysisCardsView();
+    expect(cards.text()).toContain("0.0%");
+    expect(cards.text()).toContain("Unavailable: unsupported or unknown mana cost");
+    expect(cards.text()).toContain("10,000 trials");
   });
 });

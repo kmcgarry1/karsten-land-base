@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { AnalysisReport, SharedAnalysisPayload, SpellTarget } from "../../domain/types";
+import { SIMULATION_MODEL, type AnalysisReport, type SharedAnalysisPayload, type SpellTarget } from "../../domain/types";
+import { DEFAULT_ANALYSIS_SETTINGS } from "../../domain/constants";
 import {
   SharePayloadError,
   createSharedPayload,
@@ -65,6 +66,24 @@ function report(overrides: Partial<AnalysisReport> = {}): AnalysisReport {
 }
 
 describe("sharelink codec", () => {
+  it("round-trips model metadata, an unsupported cost, and a measured zero", () => {
+    const snapshot = report({ mode: "exact", simulation: { model: SIMULATION_MODEL, iterations: 10_000 } });
+    const result = snapshot.spellResults[0]!;
+    result.exactProbability = 0;
+    result.status = "fail";
+    snapshot.spellResults.push({
+      ...result, target: target({ id: "unknown", manaCost: "{X}{U}" }),
+      exactProbability: null, status: "pending", simulationUnavailable: "unsupported-cost",
+    });
+    const payload = createSharedPayload({
+      report: snapshot, deckName: "Blue Tempo", rawText: "1 Counterspell",
+      settings: DEFAULT_ANALYSIS_SETTINGS, targets: snapshot.spellResults.map(({ target }) => target),
+    });
+    const decoded = decodeSharedPayload(encodeSharedPayload(payload));
+    expect(decoded.report.simulation).toEqual(snapshot.simulation);
+    expect(decoded.report.spellResults).toEqual(snapshot.spellResults);
+    expect(decoded.fallback.targets[1]?.manaCost).toBe("{X}{U}");
+  });
   it("round-trips a valid payload", () => {
     const payload = createSharedPayload({
       report: report(),

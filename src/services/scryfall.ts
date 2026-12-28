@@ -421,6 +421,7 @@ export function scryfallToCardRecord(card: ScryfallCard, quantity = 1): CardReco
 
   return {
     scryfallId: card.id,
+    layout: card.layout,
     name: card.name,
     typeLine: card.type_line ?? "",
     manaCost: card.mana_cost,

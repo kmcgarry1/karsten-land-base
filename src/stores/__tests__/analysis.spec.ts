@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
-import type { ManaSourceProfile } from "../../domain/types";
+import { SIMULATION_MODEL, type ManaSourceProfile, type WorkerMessage } from "../../domain/types";
 import { useCardDataStore } from "../cardData";
 import { useDeckStore } from "../deck";
 import { isWorkerMessage, useAnalysisStore } from "../analysis";
@@ -21,21 +21,21 @@ describe("worker message validation", () => {
     expect(
       isWorkerMessage({
         type: "result",
-        payload: { probabilities: { a: 0.9 }, iterations: 100, durationMs: 5 },
+        payload: { model: SIMULATION_MODEL, unavailable: {}, probabilities: { a: 0.9 }, iterations: 100, durationMs: 5 },
       }),
     ).toBe(true);
     expect(isWorkerMessage({ type: "progress", payload: { progress: 2 } })).toBe(false);
     expect(
       isWorkerMessage({
         type: "result",
-        payload: { probabilities: { a: 1.1 }, iterations: 100, durationMs: 5 },
+        payload: { model: SIMULATION_MODEL, unavailable: {}, probabilities: { a: 1.1 }, iterations: 100, durationMs: 5 },
       }),
     ).toBe(false);
     expect(
       isSafeWorkerMessage(
         {
           type: "result",
-          payload: { probabilities: { unexpected: 0.9 }, iterations: 100, durationMs: 5 },
+          payload: { model: SIMULATION_MODEL, unavailable: {}, probabilities: { unexpected: 0.9 }, iterations: 100, durationMs: 5 },
         },
         new Set(["expected"]),
       ),
@@ -139,13 +139,19 @@ describe("all-card analysis rows", () => {
 });
 
 describe("simulation availability limits", () => {
-  it("terminates a worker that exceeds the timeout", async () => {
+  it("reports progress, cancels and times out active workers", async () => {
     vi.useFakeTimers();
     const terminate = vi.fn<() => void>();
+    let sendProgress: () => void;
     class HangingWorker {
       onmessage: ((event: MessageEvent<unknown>) => void) | null = null;
       onerror: ((event: ErrorEvent) => void) | null = null;
-      postMessage() {}
+      postMessage(message: WorkerMessage) {
+        expect(message.type).toBe("start");
+        sendProgress = () => this.onmessage?.({
+          data: { type: "progress", payload: { progress: 0.5 } },
+        } as MessageEvent);
+      }
       terminate = terminate;
     }
     vi.stubGlobal("Worker", HangingWorker);
@@ -181,6 +187,13 @@ describe("simulation availability limits", () => {
       },
     ]);
 
+    const cancelled = analysisStore.runSimulation();
+    sendProgress!();
+    expect(analysisStore.isAnalysing).toBe(true);
+    expect(analysisStore.simulationProgress).toBe(0.5);
+    analysisStore.cancelSimulation();
+    await expect(cancelled).rejects.toThrow("Simulation cancelled");
+
     let simulationError: unknown;
     const simulation = analysisStore.runSimulation().catch((error: unknown) => {
       simulationError = error;
@@ -189,7 +202,7 @@ describe("simulation availability limits", () => {
     await simulation;
     expect(simulationError).toBeInstanceOf(Error);
     expect((simulationError as Error).message).toContain("60 second safety limit");
-    expect(terminate).toHaveBeenCalledOnce();
+    expect(terminate).toHaveBeenCalledTimes(2);
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });

@@ -10,6 +10,7 @@ import type {
   SpellAnalysisResult,
   SpellTarget,
 } from "../domain/types";
+import { SIMULATION_MODEL } from "../domain/types";
 import { validateAnalysisSettings, isPlainRecord, isSafeCardName } from "./validation";
 import { SECURITY_LIMITS } from "./limits";
 
@@ -94,6 +95,14 @@ function validateAnalysisReport(value: unknown): AnalysisReport | null {
   if (!isPlainRecord(value)) return null;
   const mode = value.mode;
   if (mode !== "karsten" && mode !== "exact") return null;
+  const rawSimulation = value.simulation;
+  let simulation: AnalysisReport["simulation"];
+  if (rawSimulation !== undefined) {
+    if (mode !== "exact" || !isPlainRecord(rawSimulation) || rawSimulation.model !== SIMULATION_MODEL) return null;
+    const iterations = safeInteger(rawSimulation.iterations);
+    if (iterations === null || iterations > SECURITY_LIMITS.simulationIterationsMax) return null;
+    simulation = { model: SIMULATION_MODEL, iterations };
+  }
 
   const commanderInfo = validateCommanderInfo(value.commanderInfo);
   if (!commanderInfo) return null;
@@ -116,6 +125,12 @@ function validateAnalysisReport(value: unknown): AnalysisReport | null {
   for (const resultValue of value.spellResults) {
     const result = validateSpellAnalysisResult(resultValue);
     if (!result) return null;
+    if (result.simulationUnavailable !== undefined && !simulation) return null;
+    if (simulation && (result.exactProbability === null
+      ? !result.simulationUnavailable || result.status !== "pending"
+      : simulation.iterations === 0 || result.status !== (
+        result.exactProbability >= result.target.probabilityThreshold ? "pass" : "fail"
+      ))) return null;
     spellResults.push(result);
   }
 
@@ -151,6 +166,7 @@ function validateAnalysisReport(value: unknown): AnalysisReport | null {
 
   return {
     mode,
+    ...(simulation && { simulation }),
     commanderInfo,
     deckName,
     landCount,
@@ -217,6 +233,11 @@ function validateSpellAnalysisResult(value: unknown): SpellAnalysisResult | null
   if (typeof value.status !== "string" || !VALID_STATUS.has(value.status as AnalysisStatus))
     return null;
   const status = value.status as AnalysisStatus;
+  const simulationUnavailable = value.simulationUnavailable;
+  if (simulationUnavailable !== undefined && (
+    (simulationUnavailable !== "unsupported-cost" && simulationUnavailable !== "no-trials") ||
+    exactProbability !== null || status !== "pending"
+  )) return null;
 
   const notes = Array.isArray(value.notes)
     ? value.notes.filter(isStringWithinWorkerErrorLimit)
@@ -240,6 +261,7 @@ function validateSpellAnalysisResult(value: unknown): SpellAnalysisResult | null
     sourceCounts,
     heuristicProbability,
     exactProbability,
+    ...(simulationUnavailable && { simulationUnavailable }),
     status,
     colourBottleneck: typedBottleneck,
     notes,
@@ -250,6 +272,8 @@ function validateSpellTarget(value: unknown): SpellTarget | null {
   if (!isPlainRecord(value)) return null;
   if (typeof value.id !== "string" || value.id.length < 1 || value.id.length > 200) return null;
   if (!isSafeCardName(value.cardName)) return null;
+  const manaCost = value.manaCost;
+  if (manaCost !== undefined && (typeof manaCost !== "string" || manaCost.length > 1_000)) return null;
   const targetTurn = safeInteger(value.targetTurn);
   const totalManaValue = safeInteger(value.totalManaValue);
   const probabilityThreshold = safeProbability(value.probabilityThreshold);
@@ -269,6 +293,7 @@ function validateSpellTarget(value: unknown): SpellTarget | null {
   return {
     id: value.id,
     cardName: value.cardName,
+    ...(manaCost !== undefined && { manaCost }),
     targetTurn,
     requiredPips,
     totalManaValue,

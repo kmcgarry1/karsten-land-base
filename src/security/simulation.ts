@@ -1,4 +1,4 @@
-import type { SimulationInput, SimulationOutput, WorkerMessage } from "../domain/types";
+import { SIMULATION_MODEL, type SimulationInput, type SimulationOutput, type WorkerMessage } from "../domain/types";
 import { SECURITY_LIMITS, simulationLimitError } from "./limits";
 import { isPlainRecord, isSafeCardName } from "./validation";
 
@@ -49,7 +49,8 @@ export function isSafeSimulationInput(value: unknown): value is SimulationInput 
       isSafeSourceProfile(name, profile),
     ) ||
     typeof input.iterations !== "number" ||
-    simulationLimitError(input.iterations, input.targets.length)
+    simulationLimitError(input.iterations, input.targets.length,
+      input.targets.reduce((turns, target) => turns + target.targetTurn, 0))
   ) {
     return false;
   }
@@ -142,6 +143,7 @@ function isSafeTarget(value: unknown): boolean {
     Number.isFinite(value.totalManaValue) &&
     value.totalManaValue >= 0 &&
     value.totalManaValue <= 1_000 &&
+    (value.manaCost === undefined || (typeof value.manaCost === "string" && value.manaCost.length <= 1_000)) &&
     typeof value.probabilityThreshold === "number" &&
     Number.isFinite(value.probabilityThreshold) &&
     value.probabilityThreshold >= 0.5 &&
@@ -172,14 +174,21 @@ export function isSafeWorkerMessage(
   }
   if (value.type !== "result" || !isSafeSimulationOutput(value.payload)) return false;
   if (!expectedTargetIds) return true;
-  return Object.keys(value.payload.probabilities).every((id) => expectedTargetIds.has(id));
+  const ids = [...Object.keys(value.payload.probabilities), ...Object.keys(value.payload.unavailable)];
+  return ids.length === expectedTargetIds.size && ids.every((id) => expectedTargetIds.has(id));
 }
 
 function isSafeSimulationOutput(value: unknown): value is SimulationOutput {
-  if (!isPlainRecord(value) || !isPlainRecord(value.probabilities)) return false;
+  if (!isPlainRecord(value) || value.model !== SIMULATION_MODEL ||
+    !isPlainRecord(value.probabilities) || !isPlainRecord(value.unavailable)) return false;
   const entries = Object.entries(value.probabilities);
+  const unavailable = Object.entries(value.unavailable);
   return (
-    entries.length <= SECURITY_LIMITS.simulationTargets &&
+    entries.length + unavailable.length <= SECURITY_LIMITS.simulationTargets &&
+    unavailable.every(([id, reason]) =>
+      id.length > 0 && id.length <= 512 && !Object.prototype.hasOwnProperty.call(value.probabilities, id) &&
+      (reason === "unsupported-cost" || reason === "no-trials"),
+    ) &&
     entries.every(
       ([id, probability]) =>
         id.length > 0 &&
@@ -190,8 +199,9 @@ function isSafeSimulationOutput(value: unknown): value is SimulationOutput {
         probability <= 1,
     ) &&
     typeof value.iterations === "number" &&
-    Number.isFinite(value.iterations) &&
+    Number.isInteger(value.iterations) &&
     value.iterations >= 0 &&
+    (value.iterations > 0 || entries.length === 0) &&
     value.iterations <= SECURITY_LIMITS.simulationIterationsMax &&
     typeof value.durationMs === "number" &&
     Number.isFinite(value.durationMs) &&

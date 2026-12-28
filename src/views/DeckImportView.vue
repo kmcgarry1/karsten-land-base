@@ -187,8 +187,12 @@ async function runAnalysis() {
     const detected = analysisStore.autoDetectTargets(deckStore.cards);
     analysisStore.setTargets(detected);
   }
-  await analysisStore.analyse();
-  router.push("/analysis");
+  try {
+    await analysisStore.analyse();
+    router.push("/analysis");
+  } catch {
+    importError.value = analysisStore.analysisError;
+  }
 }
 
 function selectCommander(e: Event) {

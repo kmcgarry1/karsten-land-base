@@ -112,9 +112,9 @@ The report describes the Karsten-style table as assuming 41 lands for a 99-card 
 
 The app warns when it finds fewer than 35 lands. It also warns when more than eight classified sources enter tapped because the default turn-two-and-later treatment can be optimistic.
 
-## Exact Simulation mode
+## Mana simulation mode
 
-Exact Simulation is the product's name for a Monte Carlo model. It runs in a Web Worker and repeats randomized opening hands and draws for every selected target.
+Mana simulation is a Monte Carlo estimate of whether the deck can pay a spell's mana cost by the chosen turn. It assumes the spell is accessible, so it does not estimate the odds of drawing it.
 
 ### Mulligan model
 
@@ -128,23 +128,21 @@ Each trial follows this policy:
 6. When bottoming, prefer lands before nonlands.
 7. Draw one card on every turn, including turn one.
 
-After the mulligan, trials with fewer than two lands are excluded from the probability denominator.
+Every completed trial counts, including final keeps with fewer than two lands.
 
 ### Availability model
 
-The simulation expands the deck by quantity and converts classified sources into simplified cards. It then makes a source available based on when it was drawn and its profile:
+Each turn draws one card and plays at most one land. The model prefers lands covering the target's colours and favours readiness among lands with equal coverage. On the deadline it scores only usable production. It uses the order in hand to break ties. It checks the full target cost before spending mana on optional ramp.
 
-- an untapped land can be available on its draw turn;
-- a tapped land becomes available on the following turn;
-- a mana dork becomes available on the following turn;
-- a source with an activation delay becomes available according to its configured turn offset; and
-- a fetchland exposes the colours associated with its configured target subtypes.
+Tapped lands and mana creatures become usable on the turn after deployment. Supported rocks and dorks must be paid for using their own costs. A source contributes one production option per turn, such as a single colour from a dual land or two colourless mana from Sol Ring. Generic costs can use either coloured or colourless mana.
 
-A trial succeeds when the number of available sources for every required colour meets the pip requirement. The reported value is successful valid trials divided by all valid trials.
+Supported typed fetches and common basic-land fetches search the remaining library for a legal target, put it into play with applicable tap timing, and shuffle. The model assumes fetch life payments are affordable and treats Fabled Passage's target as tapped. It handles simple unconditional tap abilities, basic land types, and Command Tower. Conditional untaps default to tapped, summoning delay applies to mana creatures, and unsupported production and activation abilities are omitted.
+
+Standard coloured symbols and generic mana are supported. Unknown costs and costs with hybrid, Phyrexian, variable, or explicit colourless requirements show an unavailable estimate.
 
 ### Iterations and sampling error
 
-The app offers 10,000, 50,000, 100,000, and 200,000 requested iterations. Trials excluded for having fewer than two kept lands reduce the number used in the final denominator.
+The app offers 10,000, 50,000, 100,000, and 200,000 requested iterations, subject to a workload limit. The estimate divides successful trials by completed trials.
 
 Monte Carlo results vary between runs. More iterations usually reduce random variation, but cannot correct assumptions or missing rules in the model.
 
@@ -152,11 +150,8 @@ Monte Carlo results vary between runs. More iterations usually reduce random var
 
 Both modes simplify Magic gameplay. In particular:
 
-- Generic mana and total mana value are not enforced by the simulation's final casting check; it verifies coloured pips.
-- A source that can produce several colours is counted independently toward each colour. The simulation does not allocate individual permanents across simultaneous pip requirements.
-- Land plays are not explicitly sequenced or limited to one per turn.
-- The simulation does not remove fetched cards from the library or consume fetch targets.
-- The simulation does not model life payments, bounce-land costs, conditional untap decisions, or detailed activation costs.
+- The simulation uses a fixed play policy and can miss playable sequences that a player would find.
+- The simulation does not model life payments, bounce-land costs, or most conditional or activated abilities.
 - The simulation does not apply the Karsten mode's fractional weights for opponent-dependent sources.
 - Known pod colours and several heuristic toggles are not consulted by the current simulation worker.
 - Interaction, counterspells, removal, summoning-sickness exceptions, cost modifiers, treasures, rituals, and most card-specific rules are not modeled.
@@ -164,7 +159,7 @@ Both modes simplify Magic gameplay. In particular:
 - The heuristic probability for multicolour spells is the minimum marginal probability, not an exact joint probability.
 - Unknown or misclassified cards cannot contribute correctly.
 
-Because of these limits, “Exact” should be read as “simulated under the app's explicit model,” not mathematically exact gameplay probability.
+Earlier shared reports can contain results from the previous source-counting model and are labelled accordingly.
 
 ## Reading recommendations
 
@@ -174,7 +169,7 @@ They do not search a card database for optimal replacements, calculate budget, p
 
 ## Reproducibility and validation
 
-Strict Karsten results are deterministic for a fixed deck, classification set, targets, and settings. Exact Simulation uses `Math.random()` and no user-visible seed, so individual runs are not reproducible.
+Strict Karsten results are deterministic for a fixed deck, classification set, targets, and settings. Mana Simulation uses `Math.random()` and has no user-visible seed, so individual runs are not reproducible.
 
 Engine tests cover the hypergeometric helpers, source thresholds, source counting, and report behavior. Classifier and store tests cover representative card profiles, parsing, persistence validation, cached data, degraded state, and analysis orchestration. Tests reduce regression risk but do not establish that the simplified model covers every Magic card or game state.
 

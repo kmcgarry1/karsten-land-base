@@ -9,6 +9,7 @@ import KeySpellEditor from "../components/analysis/KeySpellEditor.vue";
 import RecommendationPanel from "../components/analysis/RecommendationPanel.vue";
 import AssumptionWarnings from "../components/analysis/AssumptionWarnings.vue";
 import ShareLinkDialog from "../components/shared/ShareLinkDialog.vue";
+import SimulationEstimate from "../components/analysis/SimulationEstimate.vue";
 import { Zap, Dices, Check, X, Minus, ArrowLeft, Images, Link2 } from "lucide-vue-next";
 import { useDeckStore } from "../stores/deck";
 import { useAnalysisStore } from "../stores/analysis";
@@ -37,7 +38,7 @@ const cardDataReady = computed(
   () => cardDataStore.resolutionStatus === "ready" || cardDataStore.resolutionStatus === "degraded",
 );
 const totalTargets = computed(() => report.value?.spellResults.length ?? 0);
-const passingTargets = computed(() => totalTargets.value - analysisStore.failingTargets.length);
+const passingTargets = computed(() => analysisStore.passingTargets.length);
 const expandedTargets = ref<Set<string>>(new Set());
 const shareDialogOpen = ref(false);
 
@@ -150,7 +151,7 @@ async function copyReportSummary() {
     `# ${deckStore.deckName || "Untitled Deck"} Mana Report`,
     "",
     `Commander: ${commander.value.names.join(", ")}`,
-    `Mode: ${report.value.mode === "exact" ? "Exact simulation" : "Karsten heuristic"}`,
+    `Mode: ${report.value.mode === "exact" ? t("modes.exact") : t("modes.karsten")}`,
     `Threshold: ${Math.round(settingsStore.settings.targetThreshold * 100)}%`,
     `Lands: ${report.value.landCount} (${report.value.taplandCount} taplands)`,
     "",
@@ -164,7 +165,7 @@ async function copyReportSummary() {
     ...(analysisStore.failingTargets.length > 0
       ? analysisStore.failingTargets.map(
           (result) =>
-            `- ${result.target.cardName}: ${formatProb(result.heuristicProbability)} Karsten${result.exactProbability !== null ? `, ${formatProb(result.exactProbability)} exact` : ""}`,
+            `- ${result.target.cardName}: ${formatProb(result.heuristicProbability)} Karsten${result.exactProbability !== null ? `, ${formatProb(result.exactProbability)} ${t("modes.exactShort")}` : ""}`,
         )
       : ["- None"]),
     "",
@@ -290,9 +291,16 @@ async function copyReportSummary() {
           :style="{ width: `${analysisStore.simulationProgress * 100}%` }"
         />
       </div>
+      <button type="button" class="btn btn-ghost mt-2" @click="analysisStore.cancelSimulation()">
+        {{ t("simulation.cancel") }}
+      </button>
     </div>
 
     <template v-if="report">
+      <p v-if="report.simulation" class="alert alert-info mb-4">
+        {{ t("simulation.assumption") }}
+        {{ t("simulation.trials", { count: report.simulation.iterations.toLocaleString() }) }}.
+      </p>
       <div
         class="alert mb-4"
         :class="
@@ -364,14 +372,17 @@ async function copyReportSummary() {
                     </span>
                   </div>
                   <div v-if="report.mode === 'exact'" class="prob-col">
-                    <span class="prob-label">Exact</span>
+                    <span class="prob-label">{{ t("modes.exactShort") }}</span>
                     <span
                       :class="[
                         'prob-val',
                         probClass(result.exactProbability, result.target.probabilityThreshold),
                       ]"
                     >
-                      {{ formatProb(result.exactProbability) }}
+                      <SimulationEstimate
+                        :probability="result.exactProbability"
+                        :unavailable="result.simulationUnavailable"
+                      />
                     </span>
                   </div>
                 </div>
@@ -477,7 +488,9 @@ async function copyReportSummary() {
 
             <div class="divider my-6" />
 
-            <div class="panel-subtitle mb-3">{{ t("analysis.recommendations") }}</div>
+            <div class="panel-subtitle mb-3">
+              {{ t(report.mode === "exact" ? "simulation.heuristicAdvice" : "analysis.recommendations") }}
+            </div>
             <RecommendationPanel :recommendations="report.recommendations" />
 
             <div class="divider my-6" />

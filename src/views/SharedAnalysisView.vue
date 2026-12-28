@@ -7,6 +7,7 @@ import ColourIdentityBadge from "../components/shared/ColourIdentityBadge.vue";
 import SourceBreakdownTable from "../components/analysis/SourceBreakdownTable.vue";
 import RecommendationPanel from "../components/analysis/RecommendationPanel.vue";
 import AssumptionWarnings from "../components/analysis/AssumptionWarnings.vue";
+import SimulationEstimate from "../components/analysis/SimulationEstimate.vue";
 import type { SharedAnalysisPayload } from "../domain/types";
 import { SharePayloadError, decodeSharedPayload } from "../services/sharelink";
 import { useAnalysisStore } from "../stores/analysis";
@@ -26,8 +27,8 @@ const loadError = ref("");
 const loadedFallback = ref(false);
 
 const report = computed(() => payload.value?.report ?? null);
-const failingTargets = computed(
-  () => report.value?.spellResults.filter((item) => item.status === "fail") ?? [],
+const passingTargets = computed(
+  () => report.value?.spellResults.filter((item) => item.status === "pass").length ?? 0,
 );
 
 const shareCreatedAt = computed(() => formatDate(payload.value?.createdAt ?? null));
@@ -116,6 +117,11 @@ watch(
 
     <template v-else-if="report">
       <div class="alert alert-info mb-4">{{ t("share.readOnlyBanner") }}</div>
+      <p v-if="report.simulation" class="alert alert-info mb-4">
+        {{ t("simulation.assumption") }}
+        {{ t("simulation.trials", { count: report.simulation.iterations.toLocaleString(locale) }) }}.
+      </p>
+      <p v-else-if="report.mode === 'exact'" class="alert alert-info mb-4">{{ t("simulation.legacyDetail") }}</p>
       <div v-if="loadedFallback" class="alert alert-success mb-4">
         {{ t("share.importedFallback") }}
       </div>
@@ -158,7 +164,7 @@ watch(
         <div class="summary-card">
           <div class="summary-label">{{ t("analysis.targetsPassing") }}</div>
           <div class="summary-value">
-            {{ report.spellResults.length - failingTargets.length }}/{{
+            {{ passingTargets }}/{{
               report.spellResults.length
             }}
           </div>
@@ -175,7 +181,7 @@ watch(
         <div class="summary-card">
           <div class="summary-label">{{ t("analysis.analysisMode") }}</div>
           <div class="summary-value">
-            {{ report.mode === "exact" ? t("modes.exactShort") : t("modes.karstenShort") }}
+            {{ report.simulation ? t("modes.exactShort") : report.mode === "exact" ? t("simulation.legacy") : t("modes.karstenShort") }}
           </div>
           <div class="summary-detail">
             {{ report.mode === "exact" ? t("analysis.monteCarlo") : t("analysis.heuristic") }}
@@ -201,9 +207,11 @@ watch(
             <div class="result-probs">
               <span class="prob-label">Karsten</span>
               <span class="prob-val">{{ (result.heuristicProbability * 100).toFixed(1) }}%</span>
-              <template v-if="result.exactProbability !== null">
-                <span class="prob-label">Exact</span>
-                <span class="prob-val">{{ (result.exactProbability * 100).toFixed(1) }}%</span>
+              <template v-if="report.mode === 'exact'">
+                <span class="prob-label">{{ t("modes.exactShort") }}</span>
+                <span class="prob-val">
+                  <SimulationEstimate :probability="result.exactProbability" :unavailable="result.simulationUnavailable" />
+                </span>
               </template>
             </div>
             <span class="chip">{{
@@ -226,7 +234,7 @@ watch(
       </section>
 
       <section class="card card-pad mb-4">
-        <div class="panel-subtitle mb-3">{{ t("analysis.recommendations") }}</div>
+        <div class="panel-subtitle mb-3">{{ t(report.mode === "exact" ? "simulation.heuristicAdvice" : "analysis.recommendations") }}</div>
         <RecommendationPanel :recommendations="report.recommendations" />
       </section>
 
